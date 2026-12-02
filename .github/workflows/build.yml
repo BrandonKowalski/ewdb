@@ -1,0 +1,150 @@
+
+name: Build ewdb
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run tests
+        run: go test ./...
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: test
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ARMHF
+            goarch: arm
+            goarm: "7,hardfloat"
+            output: ewdbd-linux-armhf
+
+          - name: AArch64
+            goarch: arm64
+            goarm: ""
+            output: ewdbd-linux-aarch64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+          CGO_ENABLED: 0
+        run: |
+          mkdir -p dist
+
+          go build \
+            -trimpath \
+            -buildvcs=false \
+            -ldflags="-s -w -buildid=" \
+            -o "dist/${{ matrix.output }}" \
+            ./cmd/ewdbd
+
+      - name: Verify binary
+        run: |
+          binary="dist/${{ matrix.output }}"
+
+          file "$binary"
+          ls -lh "$binary"
+
+          # Ensure there is no dynamic interpreter or shared-library dependency.
+          if readelf -l "$binary" | grep -q INTERP; then
+            echo "ERROR: Binary has a dynamic interpreter"
+            exit 1
+          fi
+
+          if readelf -d "$binary" 2>/dev/null | grep -q NEEDED; then
+            echo "ERROR: Binary has shared-library dependencies"
+            exit 1
+          fi
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ewdbd-${{ matrix.goarch == 'arm' && 'armhf' || 'aarch64' }}
+          path: dist/${{ matrix.output }}
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish CI/CD Release
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Update release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/ci-builds" >/dev/null 2>&1; then
+            gh api --method PATCH \
+              "repos/$GH_REPO/git/refs/tags/ci-builds" \
+              -f sha="$COMMIT" \
+              -F force=true
+          else
+            gh api --method POST \
+              "repos/$GH_REPO/git/refs" \
+              -f ref="refs/tags/ci-builds" \
+              -f sha="$COMMIT"
+          fi
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ci-builds
+          name: CI/CD builds
+          body: |
+            Automatically generated development builds of ewdb.
+
+            These binaries are rebuilt on every successful push to main.
+          prerelease: true
+          make_latest: false
+          files: |
+            dist/ewdbd-linux-armhf
+            dist/ewdbd-linux-aarch64
+          fail_on_unmatched_files: true
+          overwrite_files: true

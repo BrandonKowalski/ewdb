@@ -44,6 +44,24 @@ func TestDescriptorsV2Bytes(t *testing.T) {
 	}
 }
 
+func TestDescriptorsV2WindowsBytes(t *testing.T) {
+	ss := cat(intfBytes(), epBytes(0x01, 1024), ssCompBytes(), epBytes(0x82, 1024), ssCompBytes())
+	compat := cat([]byte{0}, le32(35), le16(1), le16(4), []byte{1, 0},
+		[]byte{0, 1}, []byte("WINUSB\x00\x00"), make([]byte, 8), make([]byte, 6))
+	prop := cat([]byte{0}, le32(84), le16(1), le16(5), le16(1),
+		le32(73), le32(1), le16(20), []byte("DeviceInterfaceGUID\x00"),
+		le32(39), []byte("{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}\x00"))
+	body := cat(le32(15), le32(3), le32(3), le32(5), le32(2), speedBytes(64), speedBytes(512), ss, compat, prop)
+	want := cat(le32(3), le32(uint32(8+len(body))), body)
+	got := DescriptorsV2Windows()
+	if !bytes.Equal(got, want) {
+		t.Fatalf("DescriptorsV2Windows\n got %x\nwant %x", got, want)
+	}
+	if len(got) != 228 {
+		t.Fatalf("DescriptorsV2Windows length %d, want 228", len(got))
+	}
+}
+
 func TestDescriptorsV1Bytes(t *testing.T) {
 	body := cat(le32(3), le32(3), speedBytes(64), speedBytes(512))
 	want := cat(le32(1), le32(uint32(8+len(body))), body)

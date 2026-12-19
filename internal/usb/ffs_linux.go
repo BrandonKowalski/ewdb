@@ -106,7 +106,13 @@ func newFFSEndpoint(dir string, ep0, devnull int) *ffsEndpoint {
 func (e *ffsEndpoint) paused() bool { return e.suspended.Load() }
 
 func writeDescriptors(ep0 int) error {
-	if _, err := writeRetry(ep0, DescriptorsV2()); err != nil {
+	_, err := writeRetry(ep0, DescriptorsV2Windows())
+	if err == unix.EINVAL || err == unix.ENOSYS {
+		if _, err = writeRetry(ep0, DescriptorsV2()); err == nil {
+			log.Print("usb: kernel refused OS descriptors; Windows needs a driver installed by hand")
+		}
+	}
+	if err != nil {
 		if err != unix.EINVAL {
 			return fmt.Errorf("write v2 descriptors: %w", err)
 		}

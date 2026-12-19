@@ -9,6 +9,10 @@ import (
 	"ewdb/internal/session"
 )
 
+// KeepBus stops a FunctionFS endpoint from taking the gadget off the bus to
+// make the host start over. Set it before Open.
+var KeepBus bool
+
 type Endpoint interface {
 	Next(ctx context.Context) (session.Transport, error)
 }

@@ -99,7 +99,9 @@ func openFFS(dir string) (*ffsEndpoint, error) {
 func newFFSEndpoint(dir string, ep0, devnull int) *ffsEndpoint {
 	e := &ffsEndpoint{dir: dir, ep0: ep0, devnull: devnull, changed: make(chan struct{}), helloWait: helloWait, firstHelloWait: firstHelloWait}
 	e.open = e.openTransport
-	e.reconnect = e.softReconnect
+	if !KeepBus {
+		e.reconnect = e.softReconnect
+	}
 	return e
 }
 
@@ -258,7 +260,7 @@ func (e *ffsEndpoint) Next(ctx context.Context) (session.Transport, error) {
 					if e.register(t) {
 						t.watch(writeStall, e.paused)
 						switch {
-						case reconnected:
+						case reconnected, e.reconnect == nil:
 						case hadPrev && prevSpoke:
 							t.expectHello(e.helloWait, nil)
 						case !e.heard && !e.rescued:
@@ -277,7 +279,7 @@ func (e *ffsEndpoint) Next(ctx context.Context) (session.Transport, error) {
 			case !reconnected:
 				reconnected = true
 				fallback = time.Now()
-				if e.reconnect(ctx) {
+				if e.reconnect != nil && e.reconnect(ctx) {
 					fallback = time.Now().Add(reconnectWait)
 				}
 				continue

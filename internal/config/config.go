@@ -25,6 +25,7 @@ type Config struct {
 	State, USB          string
 	SerialFile, Shell   string
 	MaxData             uint32
+	KeepBus             bool
 	Props               []KV
 	Commands            map[string]string
 	Sections            map[string][]KV
@@ -126,6 +127,14 @@ func parse(r io.Reader, run bool) (*Config, error) {
 	}
 	if v := device["shell"]; v != "" {
 		c.Shell = v
+	}
+	if v := device["keep_bus"]; v != "" {
+		on, err := strconv.ParseBool(v)
+		if err != nil {
+			c.Warnings = append(c.Warnings, fmt.Sprintf("keep_bus %q is not true or false; using %v", v, c.KeepBus))
+		} else {
+			c.KeepBus = on
+		}
 	}
 	if v := device["maxdata"]; v != "" {
 		n, err := strconv.ParseUint(v, 10, 32)

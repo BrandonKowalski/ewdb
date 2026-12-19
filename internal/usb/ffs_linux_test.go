@@ -390,3 +390,26 @@ func TestFFSSuspendPausesStallWatchdog(t *testing.T) {
 		t.Fatal("paused after DISABLE")
 	}
 }
+
+func TestFFSKeepBusOpensAgainWithoutReconnect(t *testing.T) {
+	KeepBus = true
+	t.Cleanup(func() { KeepBus = false })
+	if e := newFFSEndpoint("/nonexistent", -1, devNull(t)); e.reconnect != nil {
+		t.Fatal("KeepBus left a reconnect")
+	}
+	f := newFakeFFS(t)
+	f.e.reconnect = nil
+	f.e.firstHelloWait = 20 * time.Millisecond
+	f.send(evBind)
+	f.send(evEnable)
+	t1 := f.next(context.Background())
+	time.Sleep(100 * time.Millisecond)
+	if t1.isClosed() {
+		t.Fatal("gave up on a host that has not spoken")
+	}
+	t1.Close()
+	t2 := f.next(context.Background())
+	if reconnects, opens := f.counts(); reconnects != 0 || t2.gen != 1 || len(opens) != 2 {
+		t.Fatalf("reconnects %d, gen %d, opens %v", reconnects, t2.gen, opens)
+	}
+}

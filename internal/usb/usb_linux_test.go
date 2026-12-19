@@ -273,3 +273,52 @@ func TestWritesThatCompleteDoNotStall(t *testing.T) {
 		t.Fatal("idle transport closed by the stall watchdog")
 	}
 }
+
+func TestReadGoesOnAfterHostClearsHalt(t *testing.T) {
+	dev, host := seqpacket(t)
+	defer unix.Close(host)
+	fails := 2
+	sysRead = func(fd int, p []byte) (int, error) {
+		if fd == dev && fails > 0 {
+			fails--
+			return -1, unix.EPIPE
+		}
+		return unix.Read(fd, p)
+	}
+	t.Cleanup(func() { sysRead = unix.Read })
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	m := wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2}
+	h := wire.Header(m, true)
+	if _, err := unix.Write(host, h[:]); err != nil {
+		t.Fatal(err)
+	}
+	got, err := tr.Read()
+	if err != nil || got.Command != wire.OKAY || fails != 0 {
+		t.Fatalf("Read = %v, %v with %d failures left", got, err, fails)
+	}
+}
+
+func TestReadGivesUpWhenHaltIsClearedInsideAMessage(t *testing.T) {
+	dev, host := seqpacket(t)
+	defer unix.Close(host)
+	reads := 0
+	sysRead = func(fd int, p []byte) (int, error) {
+		if fd == dev {
+			if reads++; reads == 2 {
+				return -1, unix.EPIPE
+			}
+		}
+		return unix.Read(fd, p)
+	}
+	t.Cleanup(func() { sysRead = unix.Read })
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	h := wire.Header(wire.Message{Command: wire.WRTE, Arg0: 1, Arg1: 2, Data: make([]byte, 100)}, true)
+	if _, err := unix.Write(host, h[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Read(); err != unix.EPIPE {
+		t.Fatalf("Read = %v, want EPIPE", err)
+	}
+}

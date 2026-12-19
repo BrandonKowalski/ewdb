@@ -88,6 +88,8 @@ func init() {
 	signal.Notify(make(chan os.Signal, 1), interruptSignal)
 }
 
+var sysRead = unix.Read
+
 type transport struct {
 	rfd, wfd   int
 	devnull    int
@@ -95,6 +97,7 @@ type transport struct {
 	readChunk  int
 	gen        uint64
 	zeros      int
+	inMessage  bool
 
 	wmu      sync.Mutex
 	checksum bool
@@ -146,12 +149,19 @@ func (t *transport) io(fd int, p []byte, write bool) (int, error) {
 		if write {
 			n, err = unix.Write(fd, p)
 		} else {
-			n, err = unix.Read(fd, p)
+			n, err = sysRead(fd, p)
 		}
 		if t.isClosed() {
 			return 0, t.closedErr()
 		}
 		if err == unix.EINTR {
+			continue
+		}
+		// A host that opens the interface may clear its endpoints' halts
+		// (adb on macOS does, every time), and dwc3 fails the read waiting
+		// there. Between messages nothing is lost: read again. Inside one,
+		// the rest won't come, and what comes is a new host's first message.
+		if err == unix.EPIPE && !write && !t.inMessage {
 			continue
 		}
 		return n, err
@@ -200,11 +210,13 @@ func (r fdReader) Read(p []byte) (int, error) {
 		return 0, nil
 	}
 	t.zeros = 0
+	t.inMessage = true
 	t.spoke.Store(true)
 	return n, nil
 }
 
 func (t *transport) Read() (wire.Message, error) {
+	t.inMessage = false
 	return wire.Read(fdReader{t}, wire.MaxPayload)
 }
 

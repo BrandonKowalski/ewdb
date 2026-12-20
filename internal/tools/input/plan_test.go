@@ -354,7 +354,7 @@ func TestPlanAxisReleaseHatIsZero(t *testing.T) {
 }
 
 func TestPlanAxisReleaseStickIsCentre(t *testing.T) {
-	k := map[string]KeyTarget{"DPAD_LEFT": {Device: "pad", Code: uinput.ABS_X, Axis: true, Value: 0, Ranged: true, Min: 0, Max: 255}}
+	k := map[string]KeyTarget{"DPAD_LEFT": {Device: "pad", Code: uinput.ABS_X, Axis: true, Value: 0, Ranged: true, Min: 0, Max: 255, Rest: 127}}
 	got, err := Plan([]string{"keyevent", "DPAD_LEFT"}, k, touch)
 	if err != nil {
 		t.Fatal(err)

@@ -30,13 +30,14 @@ type KeyTarget struct {
 	Ranged bool
 	Min    int32
 	Max    int32
+	Rest   int32
 }
 
 func (k KeyTarget) rest() int32 {
 	if !k.Ranged {
 		return 0
 	}
-	return int32((int64(k.Min) + int64(k.Max)) / 2)
+	return k.Rest
 }
 
 type Touch struct {

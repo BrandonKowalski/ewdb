@@ -131,6 +131,10 @@ func rangedKeys(keys map[string]KeyTarget, names []string, open func(string) (Ta
 		}
 		if info, ok := t.Abs(k.Code); ok {
 			k.Ranged, k.Min, k.Max = true, info.Min, info.Max
+			k.Rest = int32((int64(info.Min) + int64(info.Max)) / 2)
+			if name == "BUTTON_L2" || name == "BUTTON_R2" {
+				k.Rest = info.Min
+			}
 			out[name] = k
 		}
 	}

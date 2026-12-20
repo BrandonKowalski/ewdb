@@ -297,3 +297,19 @@ func TestInjectAxisValueOutsideDeviceRangeWritesNothing(t *testing.T) {
 		t.Fatalf("%v %v", err, pad.writes)
 	}
 }
+
+func TestInjectTriggerReleasesToMinimum(t *testing.T) {
+	pad := newDev("pad", map[uint16]uinput.AbsInfo{uinput.ABS_Z: {Min: 0, Max: 255, Value: 127}})
+	in := newInjector(table{"pad": pad})
+	in.keys["BUTTON_L2"] = KeyTarget{Device: "pad", Code: uinput.ABS_Z, Axis: true, Value: 255}
+	if err := in.run([]string{"keyevent", "BUTTON_L2"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []write{
+		{uinput.EV_ABS, uinput.ABS_Z, 255}, {uinput.EV_SYN, 0, 0},
+		{uinput.EV_ABS, uinput.ABS_Z, 0}, {uinput.EV_SYN, 0, 0},
+	}
+	if !reflect.DeepEqual(pad.writes, want) {
+		t.Fatalf("got %v", pad.writes)
+	}
+}

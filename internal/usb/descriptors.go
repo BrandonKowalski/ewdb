@@ -10,6 +10,7 @@ const (
 	hasFSDesc = 1
 	hasHSDesc = 2
 	hasSSDesc = 4
+	hasOSDesc = 8
 
 	dtInterface    = 0x04
 	dtEndpoint     = 0x05
@@ -29,6 +30,15 @@ const (
 
 	langEnUS       = 0x0409
 	interfaceLabel = "ADB Interface"
+
+	osDescVersion    = 1
+	osDescCompatID   = 4
+	osDescProperties = 5
+	osPropString     = 1
+
+	winUSB       = "WINUSB"
+	guidProperty = "DeviceInterfaceGUID"
+	adbGUID      = "{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}"
 )
 
 func interfaceDescriptor() []byte {
@@ -59,6 +69,31 @@ func superSpeedDescriptors() []byte {
 	return append(b, ssCompanionDescriptor()...)
 }
 
+func osDescHeader(index uint16, body []byte) []byte {
+	b := []byte{0}
+	b = binary.LittleEndian.AppendUint32(b, uint32(11+len(body)))
+	b = binary.LittleEndian.AppendUint16(b, osDescVersion)
+	b = binary.LittleEndian.AppendUint16(b, index)
+	b = binary.LittleEndian.AppendUint16(b, 1)
+	return append(b, body...)
+}
+
+func osDescriptors(reserved1 byte) []byte {
+	compat := make([]byte, 24)
+	compat[1] = reserved1
+	copy(compat[2:10], winUSB)
+
+	name, value := guidProperty+"\x00", adbGUID+"\x00"
+	prop := binary.LittleEndian.AppendUint32(nil, uint32(14+len(name)+len(value)))
+	prop = binary.LittleEndian.AppendUint32(prop, osPropString)
+	prop = binary.LittleEndian.AppendUint16(prop, uint16(len(name)))
+	prop = append(prop, name...)
+	prop = binary.LittleEndian.AppendUint32(prop, uint32(len(value)))
+	prop = append(prop, value...)
+
+	return append(osDescHeader(osDescCompatID, compat), osDescHeader(osDescProperties, prop)...)
+}
+
 func withHeader(magic uint32, body []byte) []byte {
 	b := binary.LittleEndian.AppendUint32(nil, magic)
 	b = binary.LittleEndian.AppendUint32(b, uint32(8+len(body)))
@@ -66,13 +101,31 @@ func withHeader(magic uint32, body []byte) []byte {
 }
 
 func DescriptorsV2() []byte {
-	b := binary.LittleEndian.AppendUint32(nil, hasFSDesc|hasHSDesc|hasSSDesc)
+	return descriptorsV2(hasFSDesc|hasHSDesc|hasSSDesc, 0)
+}
+
+func DescriptorsV2Windows() []byte {
+	return descriptorsV2(hasFSDesc|hasHSDesc|hasSSDesc|hasOSDesc, 1)
+}
+
+func DescriptorsV2WindowsLegacy() []byte {
+	return descriptorsV2(hasFSDesc|hasHSDesc|hasSSDesc|hasOSDesc, 0)
+}
+
+func descriptorsV2(flags uint32, reserved1 byte) []byte {
+	b := binary.LittleEndian.AppendUint32(nil, flags)
 	b = binary.LittleEndian.AppendUint32(b, 3)
 	b = binary.LittleEndian.AppendUint32(b, 3)
 	b = binary.LittleEndian.AppendUint32(b, 5)
+	if flags&hasOSDesc != 0 {
+		b = binary.LittleEndian.AppendUint32(b, 2)
+	}
 	b = append(b, functionDescriptors(maxPacketFS)...)
 	b = append(b, functionDescriptors(maxPacketHS)...)
 	b = append(b, superSpeedDescriptors()...)
+	if flags&hasOSDesc != 0 {
+		b = append(b, osDescriptors(reserved1)...)
+	}
 	return withHeader(descriptorsMagicV2, b)
 }
 

@@ -169,3 +169,15 @@ func TestMaxData(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepBus(t *testing.T) {
+	for in, want := range map[string]bool{"": false, "keep_bus = true\n": true, "keep_bus = false\n": false, "keep_bus = maybe\n": false} {
+		c, err := Parse(strings.NewReader("[device]\n" + in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.KeepBus != want || (len(c.Warnings) > 0) != strings.Contains(in, "maybe") {
+			t.Errorf("%q: KeepBus %v, warnings %v", in, c.KeepBus, c.Warnings)
+		}
+	}
+}

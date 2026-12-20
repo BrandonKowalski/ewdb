@@ -35,14 +35,14 @@ func parseSpec(spec string) ([]target, error) {
 	return []target{{kind: kind, path: path}}, nil
 }
 
-func Open(spec string) (Endpoint, error) {
+func Open(spec string, keepBus bool) (Endpoint, error) {
 	targets, err := parseSpec(spec)
 	if err != nil {
 		return nil, err
 	}
 	var errs []error
 	for _, t := range targets {
-		ep, err := openTarget(t)
+		ep, err := openTarget(t, keepBus)
 		if err == nil {
 			return ep, nil
 		}

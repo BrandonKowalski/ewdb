@@ -39,12 +39,26 @@ On muOS, `/opt/muos/script/system/usb_gadget.sh` starts `/usr/bin/adbd` again an
 `pidof adbd` finds nothing. If `ewdbd` runs under its own name, the script keeps doing that. Install it as
 `/usr/bin/ewdbd` and make `/usr/bin/adbd` a link to it; it runs as the daemon under either name.
 
+The first switch from the stock `adbd` on muOS can leave the host silent until the UDC is bound again. Restarts after
+that reconnect in about 3 s. If you switch over a live connection, add the rebind to the switch script (below), right
+after the restart:
+
+```sh
+sleep 3
+echo "" > /sys/kernel/config/usb_gadget/g1/UDC
+ls /sys/class/udc | head -n 1 > /sys/kernel/config/usb_gadget/g1/UDC
+```
+
 ### Wrap it
 
 TrimUI's stock firmware starts `/bin/adbd -D` from `/etc/init.d/adbd`. `ewdbd` rejects arguments it doesn't know,
 and the stock `adbd` bound the UDC itself, which `ewdbd` doesn't. [This wrapper](examples/trimui-brick-stock/adbd)
 replaces `/bin/adbd`. It writes the serial file, binds the UDC once `ep1` exists, and then `exec`s `ewdbd`, so the
 init system still tracks the right process.
+
+After the `exec` the process is named `ewdbd`. If your OS both passes arguments and watches `pidof adbd`, exec a link
+named `adbd` instead, for example `ln -s /usr/bin/ewdbd /usr/libexec/ewdb/adbd` and `exec /usr/libexec/ewdb/adbd` at
+the end of the wrapper. `ewdbd` runs as the daemon under that name too.
 
 `ewdbd` serves USB within the same time the old daemon did. On dsOS that is about 2.6 s from kernel start.
 
@@ -157,8 +171,17 @@ shows whatever your system log holds.
 
 ## Switching over a live connection
 
-If you are connected through the `adb` you are about to replace, a mistake leaves you with no way in. Make the switch
-from a script that undoes it unless you confirm in time:
+If you are connected through the `adb` you are about to replace, a mistake leaves you with no way in. Install first,
+keeping the stock daemon next to where it was. For TrimUI's stock firmware:
+
+```sh
+cp ewdbd /usr/bin/ewdbd
+cp ewdbd.conf /etc/ewdbd.conf
+mv /bin/adbd /bin/adbd.stock
+cp adbd /bin/adbd
+```
+
+Then make the switch from a script that undoes it unless you confirm in time:
 
 ```sh
 #!/bin/sh
@@ -174,6 +197,14 @@ echo "" > /sys/kernel/config/usb_gadget/g1/UDC
 
 Run it detached (`setsid nohup ./switch.sh >/dev/null 2>&1 </dev/null &`). When the device comes back on `ewdbd`,
 run `adb shell touch /tmp/ewdb-ok`. Adjust the paths to how your OS starts `adbd`.
+
+The first reboot starts `ewdbd` a different way, from the boot scripts, so arm the same undo before it. Add a line to a
+script that runs late in boot (`/etc/rc.local` on TrimUI's firmware) that waits, checks for the marker, and restores the
+stock daemon, then reboot and touch the marker once the device is back. Remove the line afterwards:
+
+```sh
+(sleep 120; [ -e /tmp/ewdb-ok ] || { /etc/init.d/adbd stop; mv /bin/adbd.stock /bin/adbd; echo "" > /sys/kernel/config/usb_gadget/g1/UDC; /etc/init.d/adbd start; }) &
+```
 
 Don't leave a copy of `ewdbd` you started by hand running next to the one your init system starts. The first one
 keeps `ep0`, and the second can't take over.

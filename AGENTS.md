@@ -8,7 +8,8 @@ from each step are the reference; this file only holds the commands and the deci
 - Never send `POWER` (`input keyevent POWER`) while connected over USB. The device sleeps and the connection drops.
 - Before replacing `adbd` while connected through it, set up the timed rollback in
   [integrating.md](docs/integrating.md#switching-over-a-live-connection). Without it, one mistake locks you out.
-- If something restarts `adbd` by name, the process must keep the name `adbd`.
+- If something restarts `adbd` by name, the process must keep the name `adbd`. A wrapper that `exec`s `ewdbd` renames
+  it; see [integrating.md](docs/integrating.md#wrap-it).
 - Never leave an `ewdbd` you started by hand running next to the one the init system starts. It keeps `ep0` and the
   other can't take over.
 - Back up any file before you change it on a device.
@@ -60,7 +61,8 @@ the way step 2 decided. Use the timed rollback whenever you are connected over t
 ## 5. Verify
 
 Run every command in [integrating.md](docs/integrating.md#checking-it-works) and compare. `adb shell 'exit 3'; echo $?`
-must print `3`, and the push and pull hashes must match. Then reboot the device and run them again.
+must print `3`, and the push and pull hashes must match. Then arm the boot-time undo from
+[integrating.md](docs/integrating.md#switching-over-a-live-connection), reboot, and run them again.
 
 ## Changing ewdb itself
 

@@ -1,7 +1,6 @@
 # ewdb
 
-`ewdbd` is an adb daemon for Linux retro handhelds. Custom firmware ships it in place of `adbd`, and the `adb` from
-Android's platform-tools works with it unchanged.
+`ewdbd` is a drop-in replacement for adb on Linux-based retro handhelds.
 
 ## Why
 

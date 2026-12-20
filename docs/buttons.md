@@ -91,9 +91,8 @@ BUTTON_X = TRIMUI Player1 BTN_WEST
 BUTTON_Y = TRIMUI Player1 BTN_NORTH
 ```
 
-The mapping belongs to the OS's input driver, not to the hardware. [plastron](https://github.com/ericreinsmidt/plastron)
-runs on the same Brick with its own driver, `Brick Gamepad`, and a different
-[config](https://github.com/ericreinsmidt/plastron/blob/main/buildroot/board/brick/rootfs-overlay/etc/ewdbd.conf).
+The mapping belongs to the OS's input driver, not to the hardware. Another OS on the same Brick can name the device
+and the codes differently, so check on the OS you ship.
 
 ## Axes
 

@@ -1,5 +1,3 @@
-<p align="center"><img src="docs/assets/ewdb-banner.png" alt="ewdb" width="100%"></p>
-
 # ewdb
 
 `ewdbd` is an adb daemon for Linux retro handhelds. Custom firmware ships it in place of `adbd`, and the `adb` from

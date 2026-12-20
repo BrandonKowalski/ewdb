@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -162,5 +163,28 @@ func TestVersionFlagDoesNotStartDaemon(t *testing.T) {
 		if opts != nil || code != 0 || so != "ewdbd abc go1.26.4\n" {
 			t.Fatalf("%s: code %d opts %v stdout %q", f, code, opts, so)
 		}
+	}
+}
+
+func TestDocsCoverDaemonFlags(t *testing.T) {
+	var out bytes.Buffer
+	dispatch([]string{"ewdbd", "help"}, &out, io.Discard)
+	doc, err := os.ReadFile("../../docs/config.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, line := range strings.Split(out.String(), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 || !strings.HasPrefix(f[0], "-") {
+			continue
+		}
+		found++
+		if !strings.Contains(string(doc), "`"+f[0]) {
+			t.Errorf("docs/config.md does not document %s", f[0])
+		}
+	}
+	if found == 0 {
+		t.Fatal("no flags in usage")
 	}
 }

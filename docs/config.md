@@ -14,6 +14,16 @@ The bundled tools read the same file. `ewdbd` passes its path to them in `EWDB_C
 
 A complete, tested config: [examples/trimui-brick-stock/ewdbd.conf](examples/trimui-brick-stock/ewdbd.conf).
 
+## Command line
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-c PATH` | `/etc/ewdbd.conf` | The config file. |
+| `-launchers DIR` | `/run/ewdbd/bin` | Where `ewdbd` writes the small scripts that put `[commands]` on the shell's `PATH`. It must be writable. If it can't be created, `ewdbd` logs `running without launchers` and no mapping works. |
+| `-version` | | Prints the version and the commit it was built from, then exits. |
+
+`ewdbd` logs to stderr, prefixed `ewdbd:`. Config warnings are logged at startup.
+
 ## Format
 
 ```ini
@@ -86,8 +96,13 @@ asks the kernel to restart with ARG. `root` says it is already root when it is. 
 | --- | --- | --- |
 | `dir` | `/tmp` | Where the zip is written. |
 
-Every other key is a command. Its output goes into the zip as `KEY.txt`. Each command gets 30 s, or the duration in
-`EWDB_BUGREPORT_TIMEOUT`.
+Every other key is a command. Its output goes into the zip as `KEY.txt`. Each command gets 30 s. To change that, set
+`EWDB_BUGREPORT_TIMEOUT` to a Go duration in the mapping itself, because `adb bugreport` runs with a clean environment:
+
+```ini
+[commands]
+bugreportz = env EWDB_BUGREPORT_TIMEOUT=60s ewdbd bugreportz
+```
 
 ```ini
 [bugreport]

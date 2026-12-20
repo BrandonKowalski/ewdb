@@ -5,8 +5,6 @@
 `ewdbd` is an adb daemon for Linux retro handhelds. Custom firmware ships it in place of `adbd`, and the `adb` from
 Android's platform-tools works with it unchanged.
 
-If you're adding it to your OS with a coding agent, point the agent at [AGENTS.md](AGENTS.md).
-
 ## Why
 
 The `adbd` that handheld distributions ship was built for Android. It expects `getprop`, `logcat`, `screencap`, `input`

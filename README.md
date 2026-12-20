@@ -2,11 +2,10 @@
 
 # ewdb
 
-`ewdbd` replaces `adbd` on Linux retro handhelds, and the stock `adb` from Android's platform-tools works with it.
+`ewdbd` is an adb daemon for Linux retro handhelds. Custom firmware ships it in place of `adbd`, and the `adb` from
+Android's platform-tools works with it unchanged.
 
-It is for people who build custom firmware: you ship `ewdbd` in your image in place of `adbd`, and anyone with `adb`
-gets a shell, file transfer, logs and screenshots that behave the way they do on a phone. If you are using a coding
-agent to add it to your OS, point it at [AGENTS.md](AGENTS.md).
+If you're adding it to your OS with a coding agent, point the agent at [AGENTS.md](AGENTS.md).
 
 ## Why
 
@@ -60,13 +59,6 @@ RG SP (H700, BaseOS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 
 - [BaseOS](https://github.com/pvaibhav/BaseOS), on the Anbernic H700 family
 - [dsOS](https://github.com/slot-cfw/dsOS), on the Anbernic RG DS Plus
-
-## Tested devices
-
-- Anbernic RG DS Plus on dsOS
-- Anbernic RG35XX SP and RG SP on BaseOS 1.4.0
-- TrimUI Brick on its stock firmware
-- TrimUI Smart Pro on muOS 2508.4
 
 ## Docs
 

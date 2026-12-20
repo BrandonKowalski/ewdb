@@ -1,6 +1,6 @@
-# ewdb
+# ewdb (e-waste debug bridge) 
 
-`ewdbd` is a drop-in replacement for adb on Linux-based retro handhelds.
+`ewdbd` is a drop-in replacement for `adbd` on Linux-based retro handhelds.
 
 ## Why
 
@@ -13,8 +13,9 @@ and Android paths. When they aren't there, commands hang, exit codes get lost, o
 
 RG SP (H700, BaseOS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 
+
 | Test            | `ewdbd`   | `adbd`   |
-|-----------------|-----------|----------|
+| --------------- | --------- | -------- |
 | shell latency   | 22.1 ms   | 22.5 ms  |
 | exit codes      | yes       | no       |
 | push to /tmp    | 10.7 MB/s | 5.1 MB/s |
@@ -28,10 +29,12 @@ RG SP (H700, BaseOS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 | RAM idle        | 3.8 MB    | 0.5 MB   |
 | RAM peak        | 8.2 MB    | 0.5 MB   |
 
+
 ## What works
 
+
 | Host command                                                                 | On `ewdbd`                                                                                                             |
-|------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `devices -l`, `get-state`, `get-serialno`, `get-devpath`                     | Works. Name, model and device come from the config.                                                                    |
 | `shell`                                                                      | Works. Separate stdout and stderr, real exit codes. pty with `-t` or an interactive shell, none with `-T`. `-x` works. |
 | `exec-out`, `exec-in`                                                        | Works.                                                                                                                 |
@@ -49,6 +52,7 @@ RG SP (H700, BaseOS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 | `install`, `uninstall`                                                       | Not available. There's no package manager.                                                                             |
 | `jdwp`                                                                       | Empty list.                                                                                                            |
 | `tcpip`, `connect`                                                           | No Wi-Fi adb, on purpose. `ewdbd` only serves USB. `tcpip` says so and the USB session keeps going.                    |
+
 
 ## Shipped in
 

@@ -1,8 +1,12 @@
-# e-waste debug bridge
+<p align="center"><img src="docs/assets/ewdb-banner.png" alt="ewdb" width="100%"></p>
 
-`ewdbd` is a drop-in replacement for `adbd` on Linux-based retro handhelds.
+# ewdb
 
-It works with the stock `adb` from Android's `platform-tools`.
+`ewdbd` replaces `adbd` on Linux retro handhelds, and the stock `adb` from Android's platform-tools works with it.
+
+It is for people who build custom firmware: you ship `ewdbd` in your image in place of `adbd`, and anyone with `adb`
+gets a shell, file transfer, logs and screenshots that behave the way they do on a phone. If you are using a coding
+agent to add it to your OS, point it at [AGENTS.md](AGENTS.md).
 
 ## Why
 
@@ -13,7 +17,7 @@ and Android paths. When they aren't there, commands hang, exit codes get lost, o
 
 ## Compared to stock `adbd`
 
-RG SP (H700, Base OS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
+RG SP (H700, BaseOS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 
 | Test            | `ewdbd`   | `adbd`   |
 |-----------------|-----------|----------|
@@ -52,26 +56,24 @@ RG SP (H700, Base OS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 | `jdwp`                                                                       | Empty list.                                                                                                            |
 | `tcpip`, `connect`                                                           | No Wi-Fi adb, on purpose. `ewdbd` only serves USB. `tcpip` says so and the USB session keeps going.                    |
 
+## Shipped in
+
+- [BaseOS](https://github.com/pvaibhav/BaseOS), on the Anbernic H700 family
+- [dsOS](https://github.com/slot-cfw/dsOS), on the Anbernic RG DS Plus
+
 ## Tested devices
 
 - Anbernic RG DS Plus on dsOS
-- Anbernic RG35XX SP and RG SP on Base OS 1.4.0
+- Anbernic RG35XX SP and RG SP on BaseOS 1.4.0
+- TrimUI Brick on its stock firmware
 - TrimUI Smart Pro on muOS 2508.4
 
-## Building
+## Docs
 
-`ewdbd` does not use cgo. Go 1.26 required.
-
-```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o ewdbd ./cmd/ewdbd
-CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -o ewdbd ./cmd/ewdbd
-```
-
-arm64 or 32-bit armv7. Runs on Linux 3.2 or newer, any libc.
-
-## Installing
-
-To add `ewdbd` to a distribution, or swap it in on one by hand, see [docs/distributions](docs/distributions/README.md).
+- [Integrating ewdb into a distribution](docs/integrating.md)
+- [Config reference](docs/config.md)
+- [Mapping buttons](docs/buttons.md)
+- [Bundled tools](docs/tools.md)
 
 ## License
 

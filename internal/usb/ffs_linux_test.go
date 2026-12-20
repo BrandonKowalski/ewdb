@@ -392,24 +392,72 @@ func TestFFSSuspendPausesStallWatchdog(t *testing.T) {
 }
 
 func TestFFSKeepBusOpensAgainWithoutReconnect(t *testing.T) {
-	KeepBus = true
-	t.Cleanup(func() { KeepBus = false })
-	if e := newFFSEndpoint("/nonexistent", -1, devNull(t)); e.reconnect != nil {
-		t.Fatal("KeepBus left a reconnect")
-	}
 	f := newFakeFFS(t)
-	f.e.reconnect = nil
-	f.e.firstHelloWait = 20 * time.Millisecond
+	f.e.keepBus = true
+	f.e.helloWait = 200 * time.Millisecond
+	f.send(evEnable)
+	t1 := f.next(context.Background())
+	sendRecord(t, f.host(0), encode(t, wire.Message{Command: wire.CNXN, Arg0: wire.Version, Arg1: wire.MaxPayload}))
+	readWithin(t, t1)
+	t1.Close()
+	t2 := f.next(context.Background())
+	if !waitClosed(t2, 2*time.Second) {
+		t.Fatal("transport kept waiting for a host that never spoke")
+	}
+	if _, err := t2.Read(); err != errNoHello {
+		t.Fatalf("Read = %v, want %v", err, errNoHello)
+	}
+	t3 := f.next(context.Background())
+	if waitClosed(t3, 4*f.e.helloWait) {
+		t.Fatal("silent host was given up on a second time")
+	}
+	if reconnects, opens := f.counts(); reconnects != 0 || len(opens) != 3 || opens[2] != 1 {
+		t.Fatalf("reconnects %d, opens %v", reconnects, opens)
+	}
+}
+
+func TestFFSKeepBusFirstSilentHostOpensAgainWithoutReconnect(t *testing.T) {
+	f := newFakeFFS(t)
+	f.e.keepBus = true
+	f.e.firstHelloWait = 50 * time.Millisecond
 	f.send(evBind)
 	f.send(evEnable)
 	t1 := f.next(context.Background())
-	time.Sleep(100 * time.Millisecond)
-	if t1.isClosed() {
-		t.Fatal("gave up on a host that has not spoken")
+	if !waitClosed(t1, 2*time.Second) {
+		t.Fatal("first transport kept waiting for a configured host that never spoke")
 	}
-	t1.Close()
 	t2 := f.next(context.Background())
-	if reconnects, opens := f.counts(); reconnects != 0 || t2.gen != 1 || len(opens) != 2 {
+	if waitClosed(t2, 4*f.e.firstHelloWait) {
+		t.Fatal("transport after reopening gave up on the host too")
+	}
+	if reconnects, opens := f.counts(); reconnects != 0 || len(opens) != 2 || t2.gen != 1 {
 		t.Fatalf("reconnects %d, gen %d, opens %v", reconnects, t2.gen, opens)
+	}
+}
+
+func TestWriteDescriptorsFallsBack(t *testing.T) {
+	attempts := []descriptorAttempt{{"a", "", []byte{1}}, {"b", "", []byte{2}}, {"c", "", []byte{3}}}
+	for _, tc := range []struct {
+		errs    []error
+		tried   int
+		wantErr string
+	}{
+		{[]error{nil}, 1, ""},
+		{[]error{unix.EINVAL, nil}, 2, ""},
+		{[]error{unix.ENOSYS, unix.EINVAL, nil}, 3, ""},
+		{[]error{unix.EINVAL, unix.EIO}, 2, "write b: input/output error"},
+		{[]error{unix.EINVAL, unix.ENOSYS, unix.EINVAL}, 3, "write c: invalid argument"},
+	} {
+		var tried []byte
+		err := writeFirstAccepted(-1, attempts, func(fd int, p []byte) (int, error) {
+			tried = append(tried, p[0])
+			return len(p), tc.errs[len(tried)-1]
+		})
+		if len(tried) != tc.tried {
+			t.Errorf("%v: tried %v", tc.errs, tried)
+		}
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || err.Error() != tc.wantErr) {
+			t.Errorf("%v: err %v, want %q", tc.errs, err, tc.wantErr)
+		}
 	}
 }

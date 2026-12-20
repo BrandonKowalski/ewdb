@@ -36,8 +36,6 @@ const (
 	osDescProperties = 5
 	osPropString     = 1
 
-	// Windows loads WinUSB for this compatible ID, and adb.exe finds devices
-	// by this interface GUID. Both as in AOSP's adbd.
 	winUSB       = "WINUSB"
 	guidProperty = "DeviceInterfaceGUID"
 	adbGUID      = "{F72FE0D4-CBCB-407D-8814-9ED673D0DD6B}"
@@ -80,10 +78,9 @@ func osDescHeader(index uint16, body []byte) []byte {
 	return append(b, body...)
 }
 
-// The kernel takes the property as NUL-terminated ASCII and sends UTF-16.
-func osDescriptors() []byte {
+func osDescriptors(reserved1 byte) []byte {
 	compat := make([]byte, 24)
-	compat[1] = 1
+	compat[1] = reserved1
 	copy(compat[2:10], winUSB)
 
 	name, value := guidProperty+"\x00", adbGUID+"\x00"
@@ -104,15 +101,18 @@ func withHeader(magic uint32, body []byte) []byte {
 }
 
 func DescriptorsV2() []byte {
-	return descriptorsV2(hasFSDesc | hasHSDesc | hasSSDesc)
+	return descriptorsV2(hasFSDesc|hasHSDesc|hasSSDesc, 0)
 }
 
-// DescriptorsV2Windows is DescriptorsV2 with Microsoft OS descriptors.
 func DescriptorsV2Windows() []byte {
-	return descriptorsV2(hasFSDesc | hasHSDesc | hasSSDesc | hasOSDesc)
+	return descriptorsV2(hasFSDesc|hasHSDesc|hasSSDesc|hasOSDesc, 1)
 }
 
-func descriptorsV2(flags uint32) []byte {
+func DescriptorsV2WindowsLegacy() []byte {
+	return descriptorsV2(hasFSDesc|hasHSDesc|hasSSDesc|hasOSDesc, 0)
+}
+
+func descriptorsV2(flags uint32, reserved1 byte) []byte {
 	b := binary.LittleEndian.AppendUint32(nil, flags)
 	b = binary.LittleEndian.AppendUint32(b, 3)
 	b = binary.LittleEndian.AppendUint32(b, 3)
@@ -124,7 +124,7 @@ func descriptorsV2(flags uint32) []byte {
 	b = append(b, functionDescriptors(maxPacketHS)...)
 	b = append(b, superSpeedDescriptors()...)
 	if flags&hasOSDesc != 0 {
-		b = append(b, osDescriptors()...)
+		b = append(b, osDescriptors(reserved1)...)
 	}
 	return withHeader(descriptorsMagicV2, b)
 }

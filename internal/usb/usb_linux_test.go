@@ -278,16 +278,15 @@ func TestReadGoesOnAfterHostClearsHalt(t *testing.T) {
 	dev, host := seqpacket(t)
 	defer unix.Close(host)
 	fails := 2
-	sysRead = func(fd int, p []byte) (int, error) {
-		if fd == dev && fails > 0 {
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	tr.read = func(fd int, p []byte) (int, error) {
+		if fails > 0 {
 			fails--
 			return -1, unix.EPIPE
 		}
 		return unix.Read(fd, p)
 	}
-	t.Cleanup(func() { sysRead = unix.Read })
-	tr := newFFSTransport(dev, dev, devNull(t))
-	defer tr.Close()
 	m := wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2}
 	h := wire.Header(m, true)
 	if _, err := unix.Write(host, h[:]); err != nil {
@@ -303,22 +302,58 @@ func TestReadGivesUpWhenHaltIsClearedInsideAMessage(t *testing.T) {
 	dev, host := seqpacket(t)
 	defer unix.Close(host)
 	reads := 0
-	sysRead = func(fd int, p []byte) (int, error) {
-		if fd == dev {
-			if reads++; reads == 2 {
-				return -1, unix.EPIPE
-			}
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	tr.read = func(fd int, p []byte) (int, error) {
+		if reads++; reads == 2 {
+			return -1, unix.EPIPE
 		}
 		return unix.Read(fd, p)
 	}
-	t.Cleanup(func() { sysRead = unix.Read })
-	tr := newFFSTransport(dev, dev, devNull(t))
-	defer tr.Close()
 	h := wire.Header(wire.Message{Command: wire.WRTE, Arg0: 1, Arg1: 2, Data: make([]byte, 100)}, true)
 	if _, err := unix.Write(host, h[:]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tr.Read(); err != unix.EPIPE {
 		t.Fatalf("Read = %v, want EPIPE", err)
+	}
+}
+
+func TestReadGivesUpOnAHaltThatStays(t *testing.T) {
+	dev, host := seqpacket(t)
+	defer unix.Close(host)
+	reads := 0
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	tr.read = func(fd int, p []byte) (int, error) {
+		reads++
+		return -1, unix.EPIPE
+	}
+	if _, err := tr.Read(); err != unix.EPIPE || reads != haltRetries+1 {
+		t.Fatalf("Read = %v after %d reads, want EPIPE after %d", err, reads, haltRetries+1)
+	}
+}
+
+func TestReadForgetsHaltsAfterABlockingRead(t *testing.T) {
+	dev, host := seqpacket(t)
+	defer unix.Close(host)
+	reads := 0
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	tr.read = func(fd int, p []byte) (int, error) {
+		if reads++; reads > haltRetries+10 {
+			return unix.Read(fd, p)
+		}
+		if reads == haltRetries {
+			time.Sleep(2 * haltDelay)
+		}
+		return -1, unix.EPIPE
+	}
+	h := wire.Header(wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2}, true)
+	if _, err := unix.Write(host, h[:]); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := tr.Read(); err != nil || got.Command != wire.OKAY {
+		t.Fatalf("Read = %v, %v", got, err)
 	}
 }

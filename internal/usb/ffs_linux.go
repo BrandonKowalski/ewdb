@@ -59,6 +59,7 @@ type ffsEndpoint struct {
 
 	open      func(gen uint64) (*transport, error)
 	reconnect func(ctx context.Context) bool
+	keepBus   bool
 
 	mu      sync.Mutex
 	enabled bool
@@ -75,7 +76,7 @@ type ffsEndpoint struct {
 	firstHelloWait time.Duration
 }
 
-func openFFS(dir string) (*ffsEndpoint, error) {
+func openFFS(dir string, keepBus bool) (*ffsEndpoint, error) {
 	devnull, err := openDevNull()
 	if err != nil {
 		return nil, err
@@ -92,6 +93,7 @@ func openFFS(dir string) (*ffsEndpoint, error) {
 		return nil, fmt.Errorf("usb: %s: %w", path, err)
 	}
 	e := newFFSEndpoint(dir, ep0, devnull)
+	e.keepBus = keepBus
 	go e.monitor()
 	return e, nil
 }
@@ -99,34 +101,48 @@ func openFFS(dir string) (*ffsEndpoint, error) {
 func newFFSEndpoint(dir string, ep0, devnull int) *ffsEndpoint {
 	e := &ffsEndpoint{dir: dir, ep0: ep0, devnull: devnull, changed: make(chan struct{}), helloWait: helloWait, firstHelloWait: firstHelloWait}
 	e.open = e.openTransport
-	if !KeepBus {
-		e.reconnect = e.softReconnect
-	}
+	e.reconnect = e.softReconnect
 	return e
 }
 
 func (e *ffsEndpoint) paused() bool { return e.suspended.Load() }
 
+type descriptorAttempt struct {
+	name, fallback string
+	desc           []byte
+}
+
+var descriptorAttempts = []descriptorAttempt{
+	{"v2 descriptors with OS descriptors", "", DescriptorsV2Windows()},
+	{"v2 descriptors with legacy OS descriptors", "", DescriptorsV2WindowsLegacy()},
+	{"v2 descriptors", "usb: kernel refused OS descriptors; Windows needs a driver installed by hand", DescriptorsV2()},
+	{"v1 descriptors", "usb: kernel refused v2 descriptors, using v1", DescriptorsV1()},
+}
+
 func writeDescriptors(ep0 int) error {
-	_, err := writeRetry(ep0, DescriptorsV2Windows())
-	if err == unix.EINVAL || err == unix.ENOSYS {
-		if _, err = writeRetry(ep0, DescriptorsV2()); err == nil {
-			log.Print("usb: kernel refused OS descriptors; Windows needs a driver installed by hand")
-		}
-	}
-	if err != nil {
-		if err != unix.EINVAL {
-			return fmt.Errorf("write v2 descriptors: %w", err)
-		}
-		if _, err := writeRetry(ep0, DescriptorsV1()); err != nil {
-			return fmt.Errorf("write v1 descriptors: %w", err)
-		}
-		log.Print("usb: kernel refused v2 descriptors, using v1")
+	if err := writeFirstAccepted(ep0, descriptorAttempts, writeRetry); err != nil {
+		return err
 	}
 	if _, err := writeRetry(ep0, Strings()); err != nil {
 		return fmt.Errorf("write strings: %w", err)
 	}
 	return nil
+}
+
+func writeFirstAccepted(ep0 int, attempts []descriptorAttempt, write func(int, []byte) (int, error)) error {
+	var err error
+	for _, a := range attempts {
+		if _, err = write(ep0, a.desc); err == nil {
+			if a.fallback != "" {
+				log.Print(a.fallback)
+			}
+			return nil
+		}
+		if err != unix.EINVAL && err != unix.ENOSYS {
+			return fmt.Errorf("write %s: %w", a.name, err)
+		}
+	}
+	return fmt.Errorf("write %s: %w", attempts[len(attempts)-1].name, err)
 }
 
 func nextBackoff(d time.Duration) time.Duration {
@@ -260,7 +276,7 @@ func (e *ffsEndpoint) Next(ctx context.Context) (session.Transport, error) {
 					if e.register(t) {
 						t.watch(writeStall, e.paused)
 						switch {
-						case reconnected, e.reconnect == nil:
+						case reconnected && !e.keepBus:
 						case hadPrev && prevSpoke:
 							t.expectHello(e.helloWait, nil)
 						case !e.heard && !e.rescued:
@@ -279,7 +295,7 @@ func (e *ffsEndpoint) Next(ctx context.Context) (session.Transport, error) {
 			case !reconnected:
 				reconnected = true
 				fallback = time.Now()
-				if e.reconnect != nil && e.reconnect(ctx) {
+				if !e.keepBus && e.reconnect(ctx) {
 					fallback = time.Now().Add(reconnectWait)
 				}
 				continue

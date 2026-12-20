@@ -20,6 +20,8 @@ import (
 const (
 	headerLen    = 24
 	maxZeroReads = 64
+	haltRetries  = 50
+	haltDelay    = 20 * time.Millisecond
 	reapInterval = 20 * time.Millisecond
 )
 
@@ -29,10 +31,10 @@ var (
 	errNoHello     = errors.New("usb: host did not connect")
 )
 
-func openTarget(t target) (Endpoint, error) {
+func openTarget(t target, keepBus bool) (Endpoint, error) {
 	switch t.kind {
 	case "ffs":
-		return openFFS(t.path)
+		return openFFS(t.path, keepBus)
 	case "android":
 		return openAndroid(t.path)
 	}
@@ -88,11 +90,10 @@ func init() {
 	signal.Notify(make(chan os.Signal, 1), interruptSignal)
 }
 
-var sysRead = unix.Read
-
 type transport struct {
 	rfd, wfd   int
 	devnull    int
+	read       func(fd int, p []byte) (int, error)
 	writeChunk int
 	readChunk  int
 	gen        uint64
@@ -115,7 +116,7 @@ type transport struct {
 
 func newTransport(rfd, wfd, devnull, readChunk, writeChunk int) *transport {
 	return &transport{
-		rfd: rfd, wfd: wfd, devnull: devnull,
+		rfd: rfd, wfd: wfd, devnull: devnull, read: unix.Read,
 		readChunk: readChunk, writeChunk: writeChunk,
 		checksum: true,
 		tids:     map[int]struct{}{},
@@ -143,13 +144,15 @@ func (t *transport) io(fd int, p []byte, write bool) (int, error) {
 		delete(t.tids, tid)
 		t.mu.Unlock()
 	}()
+	halts := 0
 	for {
 		var n int
 		var err error
+		start := time.Now()
 		if write {
 			n, err = unix.Write(fd, p)
 		} else {
-			n, err = sysRead(fd, p)
+			n, err = t.read(fd, p)
 		}
 		if t.isClosed() {
 			return 0, t.closedErr()
@@ -157,12 +160,14 @@ func (t *transport) io(fd int, p []byte, write bool) (int, error) {
 		if err == unix.EINTR {
 			continue
 		}
-		// A host that opens the interface may clear its endpoints' halts
-		// (adb on macOS does, every time), and dwc3 fails the read waiting
-		// there. Between messages nothing is lost: read again. Inside one,
-		// the rest won't come, and what comes is a new host's first message.
 		if err == unix.EPIPE && !write && !t.inMessage {
-			continue
+			if time.Since(start) >= haltDelay {
+				halts = 0
+			}
+			if halts++; halts <= haltRetries {
+				time.Sleep(haltDelay)
+				continue
+			}
 		}
 		return n, err
 	}

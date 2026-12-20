@@ -9,10 +9,6 @@ import (
 	"ewdb/internal/session"
 )
 
-// KeepBus stops a FunctionFS endpoint from taking the gadget off the bus to
-// make the host start over. Set it before Open.
-var KeepBus bool
-
 type Endpoint interface {
 	Next(ctx context.Context) (session.Transport, error)
 }
@@ -39,14 +35,14 @@ func parseSpec(spec string) ([]target, error) {
 	return []target{{kind: kind, path: path}}, nil
 }
 
-func Open(spec string) (Endpoint, error) {
+func Open(spec string, keepBus bool) (Endpoint, error) {
 	targets, err := parseSpec(spec)
 	if err != nil {
 		return nil, err
 	}
 	var errs []error
 	for _, t := range targets {
-		ep, err := openTarget(t)
+		ep, err := openTarget(t, keepBus)
 		if err == nil {
 			return ep, nil
 		}

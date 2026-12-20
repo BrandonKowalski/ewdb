@@ -57,8 +57,8 @@ func openUSB(ctx context.Context, spec string, open func(string) (usb.Endpoint, 
 }
 
 func run(ctx context.Context, cfg *config.Config, reg *session.Registry) int {
-	usb.KeepBus = cfg.KeepBus
-	ep, spec, err := openUSB(ctx, cfg.USB, usb.Open)
+	open := func(spec string) (usb.Endpoint, error) { return usb.Open(spec, cfg.KeepBus) }
+	ep, spec, err := openUSB(ctx, cfg.USB, open)
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0

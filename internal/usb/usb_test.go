@@ -171,3 +171,15 @@ func TestFindUDCFallsBackToOnlyUDC(t *testing.T) {
 		t.Fatalf("findUDC with two UDCs = %q, want none", got)
 	}
 }
+
+func TestDescriptorsV2WindowsLegacyClearsReserved1(t *testing.T) {
+	v2, legacy := DescriptorsV2Windows(), DescriptorsV2WindowsLegacy()
+	compat := bytes.Index(v2, []byte("WINUSB")) - 1
+	if len(v2) != len(legacy) || v2[compat] != 1 || legacy[compat] != 0 {
+		t.Fatalf("Reserved1 %d and %d", v2[compat], legacy[compat])
+	}
+	v2[compat] = 0
+	if !bytes.Equal(v2, legacy) {
+		t.Fatal("descriptors differ beyond Reserved1")
+	}
+}

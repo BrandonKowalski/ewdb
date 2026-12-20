@@ -170,6 +170,16 @@ func parseKeys(entries []kv) (map[string]KeyTarget, []string) {
 	return m, warnings
 }
 
+func CheckKeys(entries []kv) []string {
+	_, warnings := parseKeys(entries)
+	for _, e := range entries {
+		if !androidNames[canonicalKey(e.Key)] {
+			warnings = append(warnings, fmt.Sprintf("[keys] %s: not a supported key", e.Key))
+		}
+	}
+	return warnings
+}
+
 func parseAxis(key string, fields []string) (KeyTarget, string) {
 	usage := fmt.Sprintf("[keys] %s: expected <device name> <axis> <value>", key)
 	if len(fields) < 3 {

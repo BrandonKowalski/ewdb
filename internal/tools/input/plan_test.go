@@ -371,3 +371,15 @@ func TestPlanAxisValueOutOfRangeRejected(t *testing.T) {
 		t.Fatalf("%v %v", got, err)
 	}
 }
+
+func TestCheckKeys(t *testing.T) {
+	w := CheckKeys([]kv{
+		{Key: "BUTTON_A", Value: "pad BTN_EAST"},
+		{Key: "KEYCODE_DPAD_UP", Value: "pad ABS_HAT0Y -1"},
+		{Key: "BUTTON_Q", Value: "pad BTN_SOUTH"},
+		{Key: "BUTTON_B", Value: "pad BTN_NOPE"},
+	})
+	if len(w) != 2 || !strings.Contains(w[0]+w[1], "BUTTON_Q") || !strings.Contains(w[0]+w[1], "BTN_NOPE") {
+		t.Fatalf("warnings %q", w)
+	}
+}

@@ -58,6 +58,10 @@ func Parse(r io.Reader) (*Config, error) {
 	return parse(r, true)
 }
 
+func ParseStatic(r io.Reader) (*Config, error) {
+	return parse(r, false)
+}
+
 func parse(r io.Reader, run bool) (*Config, error) {
 	c := defaults()
 	device := map[string]string{}

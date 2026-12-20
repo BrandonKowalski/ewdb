@@ -181,3 +181,17 @@ func TestKeepBus(t *testing.T) {
 		}
 	}
 }
+
+func TestParseStaticDoesNotRunCommands(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	c, err := ParseStatic(strings.NewReader("[device]\nmodel_command = touch " + marker + "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("model_command ran")
+	}
+	if c.Model != "Linux handheld" {
+		t.Fatalf("model %q", c.Model)
+	}
+}

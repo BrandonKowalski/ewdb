@@ -1,0 +1,13 @@
+#!/bin/sh
+sed -n 's/.*androidboot.serialno=\([^ ]*\).*/\1/p' /proc/cmdline > /tmp/ewdbd.serial.new
+mv /tmp/ewdbd.serial.new /tmp/ewdbd.serial
+(
+	g=/sys/kernel/config/usb_gadget/g1
+	i=0
+	while [ ! -e /dev/usb-ffs/adb/ep1 ] && [ $i -lt 100 ]; do
+		sleep 0.1
+		i=$((i+1))
+	done
+	[ -n "$(cat $g/UDC)" ] || ls /sys/class/udc | head -n 1 > $g/UDC
+) &
+exec /usr/bin/ewdbd

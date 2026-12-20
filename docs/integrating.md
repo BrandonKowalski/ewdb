@@ -1,7 +1,6 @@
 # Integrating ewdb into a distribution
 
-This page is for people who build an OS image and want `ewdbd` in it in place of `adbd`. It covers what to install,
-what your boot scripts have to do, and how to check the result.
+This page is for people who build an OS image and want `ewdbd` in it in place of `adbd`.
 
 ## The binary
 
@@ -23,7 +22,9 @@ The same binary carries the [bundled tools](tools.md).
 Find out what starts the stock `adbd` on your OS, with which arguments, and whether anything watches it. Then pick
 whichever of these fits.
 
-**Start ewdbd from your own gadget script.** This is the cleanest. [BaseOS](https://github.com/pvaibhav/BaseOS)
+### Start it from your gadget script
+
+If your OS already has a script that sets up the USB gadget, start `ewdbd` there. [BaseOS](https://github.com/pvaibhav/BaseOS)
 installs `/usr/sbin/ewdbd` and starts it from
 [usb-gadget-adb](https://github.com/pvaibhav/BaseOS/blob/main/rootfs/overlay/usr/sbin/usb-gadget-adb), which also sets
 up the gadget and binds the UDC. Its
@@ -32,16 +33,18 @@ up the gadget and binds the UDC. Its
 [config](https://github.com/slot-cfw/dsOS/blob/main/buildroot/board/rgds-plus/rootfs/etc/ewdbd.conf) shows `[input]`,
 `[logcat]`, `[bugreport]` and two screens.
 
-**Keep the name adbd when something watches for it.** muOS's
-`/opt/muos/script/system/usb_gadget.sh` restarts `/usr/bin/adbd` whenever `pidof adbd` finds nothing, and rebinds the
-UDC. A binary called `ewdbd` would be restarted over and over. Install it as `/usr/bin/ewdbd` and make
-`/usr/bin/adbd` a link to it; it runs as the daemon under either name.
+### Keep the name adbd
 
-**Wrap it when the init script passes arguments.** TrimUI's stock firmware starts `/bin/adbd -D` from
-`/etc/init.d/adbd`. `ewdbd` rejects arguments it doesn't know, and the stock `adbd` bound the UDC itself, which
-`ewdbd` doesn't. [This wrapper](examples/trimui-brick-stock/adbd) replaces `/bin/adbd`: it writes the serial file,
-binds the UDC once `ep1` exists, and then runs `ewdbd` in its own place, so the init system still tracks the right
-process.
+On muOS, `/opt/muos/script/system/usb_gadget.sh` starts `/usr/bin/adbd` again and rebinds the UDC whenever
+`pidof adbd` finds nothing. If `ewdbd` runs under its own name, the script keeps doing that. Install it as
+`/usr/bin/ewdbd` and make `/usr/bin/adbd` a link to it; it runs as the daemon under either name.
+
+### Wrap it
+
+TrimUI's stock firmware starts `/bin/adbd -D` from `/etc/init.d/adbd`. `ewdbd` rejects arguments it doesn't know,
+and the stock `adbd` bound the UDC itself, which `ewdbd` doesn't. [This wrapper](examples/trimui-brick-stock/adbd)
+replaces `/bin/adbd`. It writes the serial file, binds the UDC once `ep1` exists, and then `exec`s `ewdbd`, so the
+init system still tracks the right process.
 
 `ewdbd` serves USB within the same time the old daemon did. On dsOS that is about 2.6 s from kernel start.
 
@@ -74,7 +77,7 @@ mount -t functionfs adb /dev/usb-ffs/adb
 Set `usb = ffs:DIR` in the config if you mount it elsewhere. Older kernels with the `f_adb` gadget use
 `/dev/android_adb` instead, which `usb = auto` also tries.
 
-Then start `ewdbd` and bind the UDC. **`ewdbd` never writes the gadget's `UDC` file.** It writes its USB descriptors
+Then start `ewdbd` and bind the UDC. `ewdbd` never writes the gadget's `UDC` file. It writes its USB descriptors
 to `ep0`, and the kernel creates `ep1` and `ep2`. The gadget can only be bound after that, so wait for `ep1`:
 
 ```sh
@@ -92,7 +95,7 @@ Bring up loopback too. `adb forward` and `adb reverse` with `tcp:` connect to 12
 ### When a host goes quiet
 
 If a host stops reading, or a new host never says hello after a reset, `ewdbd` takes the gadget off the bus through
-the UDC's `soft_connect` and puts it back, so the host starts over. It does this once per silence, not in a loop.
+the UDC's `soft_connect` and puts it back, so the host starts over. It does this once, then waits for the host.
 
 ### Composite gadgets
 
@@ -149,7 +152,7 @@ Dec 19 22:27:58 block: Unkown action change
 Dec 19 22:27:58 block: Unkown action change
 ```
 
-The exit code matters most: the stock `adbd` on most handhelds always returns 0. The hashes must match. `logcat`
+Check the exit code first: the stock `adbd` on most handhelds always returns 0. The hashes must match. `logcat`
 shows whatever your system log holds.
 
 ## Switching over a live connection

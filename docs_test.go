@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -83,5 +84,62 @@ func TestDocsWritingRules(t *testing.T) {
 			}
 		}
 		f.Close()
+	}
+}
+
+var (
+	linkPattern    = regexp.MustCompile(`\]\(([^)\s]+)\)|src="([^"]+)"`)
+	schemePattern  = regexp.MustCompile(`^[a-z][a-z0-9+.-]*:`)
+	headingPattern = regexp.MustCompile(`^#{1,6}\s+(.*)$`)
+	slugDrop       = regexp.MustCompile(`[^a-z0-9 _-]`)
+)
+
+func anchors(t *testing.T, path string) map[string]bool {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]bool{}
+	fence := false
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "```") {
+			fence = !fence
+			continue
+		}
+		if h := headingPattern.FindStringSubmatch(line); h != nil && !fence {
+			slug := slugDrop.ReplaceAllString(strings.ToLower(strings.TrimSpace(h[1])), "")
+			m[strings.ReplaceAll(slug, " ", "-")] = true
+		}
+	}
+	return m
+}
+
+func TestDocsLinks(t *testing.T) {
+	for _, p := range docFiles(t) {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n, line := range strings.Split(string(b), "\n") {
+			for _, m := range linkPattern.FindAllStringSubmatch(line, -1) {
+				target := m[1] + m[2]
+				if schemePattern.MatchString(target) {
+					continue
+				}
+				file, frag, _ := strings.Cut(target, "#")
+				resolved := p
+				if file != "" {
+					resolved = filepath.Join(filepath.Dir(p), file)
+					if _, err := os.Stat(resolved); err != nil {
+						t.Errorf("%s:%d: %s does not exist", p, n+1, target)
+						continue
+					}
+				}
+				if frag != "" && strings.HasSuffix(resolved, ".md") && !anchors(t, resolved)[frag] {
+					t.Errorf("%s:%d: %s has no heading #%s", p, n+1, target, frag)
+				}
+			}
+		}
 	}
 }

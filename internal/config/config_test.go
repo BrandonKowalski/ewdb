@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -193,5 +194,16 @@ func TestParseStaticDoesNotRunCommands(t *testing.T) {
 	}
 	if c.Model != "Linux handheld" {
 		t.Fatalf("model %q", c.Model)
+	}
+}
+
+func TestParseStaticReportsUnknownKeys(t *testing.T) {
+	c, err := ParseStatic(strings.NewReader("[device]\nmodel = x\nserial_fil = /tmp/s\n[logcat]\nfile = /var/log/messages\nfiel = x\n[nope]\na = b\n[keys]\nBUTTON_A = pad BTN_EAST\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"[device] serial_fil", "[logcat] fiel", "[nope]"}
+	if !reflect.DeepEqual(c.Unknown, want) {
+		t.Fatalf("unknown %q, want %q", c.Unknown, want)
 	}
 }

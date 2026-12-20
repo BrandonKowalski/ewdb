@@ -35,6 +35,9 @@ func TestExampleConfigs(t *testing.T) {
 		for _, w := range c.Warnings {
 			t.Errorf("%s: %s", p, w)
 		}
+		for _, u := range c.Unknown {
+			t.Errorf("%s: unknown %s", p, u)
+		}
 		for _, w := range input.CheckKeys(c.Section("keys")) {
 			t.Errorf("%s: %s", p, w)
 		}

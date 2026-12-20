@@ -31,6 +31,21 @@ type Config struct {
 	Sections            map[string][]KV
 	Path                string
 	Warnings            []string
+	Unknown             []string
+}
+
+var knownKeys = map[string]map[string]bool{
+	"device": {
+		"name": true, "model": true, "device": true,
+		"name_command": true, "model_command": true, "device_command": true,
+		"state": true, "usb": true, "serial_file": true, "shell": true, "maxdata": true, "keep_bus": true,
+	},
+	"props":     nil,
+	"commands":  nil,
+	"logcat":    {"file": true},
+	"bugreport": nil,
+	"input":     {"touch": true, "socket": true},
+	"keys":      nil,
 }
 
 const (
@@ -76,6 +91,9 @@ func parse(r io.Reader, run bool) (*Config, error) {
 		}
 		if line[0] == '[' && line[len(line)-1] == ']' {
 			section = strings.TrimSpace(line[1 : len(line)-1])
+			if _, ok := knownKeys[section]; !ok {
+				c.Unknown = append(c.Unknown, "["+section+"]")
+			}
 			continue
 		}
 		i := strings.IndexByte(line, '=')
@@ -85,6 +103,9 @@ func parse(r io.Reader, run bool) (*Config, error) {
 		kv := KV{strings.TrimSpace(line[:i]), strings.TrimSpace(line[i+1:])}
 		if kv.Key == "" {
 			return nil, fmt.Errorf("line %d: empty key", n)
+		}
+		if keys := knownKeys[section]; keys != nil && !keys[kv.Key] {
+			c.Unknown = append(c.Unknown, "["+section+"] "+kv.Key)
 		}
 		switch section {
 		case "device":

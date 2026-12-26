@@ -42,6 +42,7 @@ RG SP (H700, BaseOS 1.4.0), USB 2.0, macOS host, 64 MB file, average of 3 runs.
 | `forward`                                                                    | `tcp:`, `localabstract:`, `localfilesystem:`, `dev:`. `--list`, `--remove`, `--remove-all`, `--no-rebind`.             |
 | `reverse`                                                                    | `tcp:` (127.0.0.1 on the device), `localabstract:`, `localfilesystem:`.                                                |
 | `shell getprop`, `logcat`                                                    | Works.                                                                                                                 |
+| `shell dumpsys battery`                                                      | Works. Other services are not available.                                                                               |
 | `bugreport`                                                                  | Works. You get a zip.                                                                                                  |
 | `exec-out screencap -p`                                                      | Works, DRM or fbdev. `framebuffer:` works too.                                                                         |
 | `shell input tap`, `swipe`, `keyevent`, `text`                               | Works. `text` needs `input --serve` running.                                                                           |

@@ -70,6 +70,7 @@ logcat = ewdbd logcat
 input = ewdbd input
 screencap = ewdbd screencap
 bugreportz = ewdbd bugreportz
+dumpsys = ewdbd dumpsys
 ```
 
 Map the bundled tools like this, or put links named after them on `PATH`. These Android commands otherwise print

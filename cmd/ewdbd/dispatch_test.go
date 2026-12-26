@@ -39,13 +39,13 @@ func TestSelectTool(t *testing.T) {
 }
 
 func TestEveryToolIsRegistered(t *testing.T) {
-	for _, n := range []string{"getprop", "logcat", "bugreportz", "input", "screencap"} {
+	for _, n := range []string{"dumpsys", "getprop", "logcat", "bugreportz", "input", "screencap"} {
 		if tools[n] == nil {
 			t.Errorf("tool %s missing", n)
 		}
 	}
-	if len(tools) != 5 {
-		t.Errorf("tools %d, want 5", len(tools))
+	if len(tools) != 6 {
+		t.Errorf("tools %d, want 6", len(tools))
 	}
 }
 

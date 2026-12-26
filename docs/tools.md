@@ -1,7 +1,8 @@
 # Bundled tools
 
-`ewdbd` carries five tools that give Android commands a Linux meaning: `getprop`, `logcat`, `bugreportz`, `input` and
-`screencap`. They are in the same binary. Run one as `ewdbd NAME`, or through a link named `NAME` or `ewdb-NAME`.
+`ewdbd` carries six tools that give Android commands a Linux meaning: `getprop`, `logcat`, `bugreportz`, `input`,
+`screencap` and `dumpsys`. They are in the same binary. Run one as `ewdbd NAME`, or through a link named `NAME` or
+`ewdb-NAME`.
 
 `adb shell logcat` only reaches a tool if the config maps it under `[commands]` (see [config.md](config.md#commands))
 or a link named after it is on `PATH`. BaseOS installs `ewdb-NAME` links in `/usr/bin` and maps the names; see its
@@ -74,3 +75,16 @@ Reads the screens through DRM and stacks the lit ones top to bottom, or falls ba
 screen by that name or by index.
 
 `adb exec-out screencap -p > shot.png` takes a PNG on the host.
+
+## dumpsys
+
+```
+dumpsys battery
+dumpsys -l
+```
+
+`battery` prints the charge level, status and power source in Android's format, read from `/sys/class/power_supply`.
+Lines the device has no value for are left out. Without a battery it prints `present: false`. Batteries in connected
+controllers are ignored.
+
+`-l` lists the services, which is only `battery`. Any other service prints `not available on this device` and exits 1.

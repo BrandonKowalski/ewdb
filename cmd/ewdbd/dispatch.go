@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"ewdb/internal/tools/bugreportz"
+	"ewdb/internal/tools/dumpsys"
 	"ewdb/internal/tools/getprop"
 	"ewdb/internal/tools/input"
 	"ewdb/internal/tools/logcat"
@@ -21,6 +22,7 @@ type toolMain func(args []string, stdout, stderr io.Writer) int
 
 var tools = map[string]toolMain{
 	"bugreportz": bugreportz.Main,
+	"dumpsys":    dumpsys.Main,
 	"getprop":    getprop.Main,
 	"input":      input.Main,
 	"logcat":     logcat.Main,

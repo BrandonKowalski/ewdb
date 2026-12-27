@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -432,6 +433,123 @@ func TestFFSKeepBusFirstSilentHostOpensAgainWithoutReconnect(t *testing.T) {
 	}
 	if reconnects, opens := f.counts(); reconnects != 0 || len(opens) != 2 || t2.gen != 1 {
 		t.Fatalf("reconnects %d, gen %d, opens %v", reconnects, t2.gen, opens)
+	}
+}
+
+func TestFFSReadInterruptedBySleepLeavesNextConnectionAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		enableAt int32
+	}{
+		{"ENABLE seen after the header", 3},
+		{"ENABLE seen after the message", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeFFS(t)
+			dev, host := seqpacket(t)
+			t.Cleanup(func() { unix.Close(dev); unix.Close(host) })
+			asleep, thawed := make(chan struct{}), make(chan struct{})
+			enable := sync.OnceFunc(func() { f.send(evEnable) })
+			var reads atomic.Int32
+			f.e.open = func(gen uint64) (*transport, error) {
+				fd, err := unix.FcntlInt(uintptr(dev), unix.F_DUPFD_CLOEXEC, 0)
+				if err != nil {
+					return nil, err
+				}
+				tr := newFFSTransport(fd, fd, f.e.devnull)
+				tr.gen = gen
+				tr.read = func(fd int, p []byte) (int, error) {
+					i := reads.Add(1)
+					if i == 2 {
+						close(asleep)
+						<-thawed
+						return -1, unix.EINTR
+					}
+					n, err := unix.Read(fd, p)
+					if i == tc.enableAt {
+						enable()
+					}
+					return n, err
+				}
+				return tr, nil
+			}
+			f.send(evEnable)
+			t1 := f.next(context.Background())
+			sendRecord(t, host, encode(t, wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2}))
+			readWithin(t, t1)
+			errc := make(chan error, 1)
+			go func() {
+				_, err := t1.Read()
+				errc <- err
+			}()
+			<-asleep
+			raw := encode(t, wire.Message{Command: wire.CNXN, Arg0: wire.Version, Arg1: wire.MaxPayload, Data: []byte("host::features=shell_v2,cmd")})
+			sendRecord(t, host, raw[:headerLen])
+			sendRecord(t, host, raw[headerLen:])
+			close(thawed)
+			time.Sleep(20 * time.Millisecond)
+			enable()
+			if err := <-errc; err != errClosed {
+				t.Errorf("Read across the sleep = %v, want %v", err, errClosed)
+			}
+			m := readWithin(t, f.next(context.Background()))
+			if m.Command != wire.CNXN || string(m.Data) != string(raw[headerLen:]) {
+				t.Fatalf("first message after the sleep %x %q", m.Command, m.Data)
+			}
+		})
+	}
+}
+
+func TestTransferStartedAfterSleepWaitsForTheMonitor(t *testing.T) {
+	for _, op := range []string{"read", "write"} {
+		t.Run(op, func(t *testing.T) {
+			f := newFakeFFS(t)
+			var asleep atomic.Int64
+			f.send(evEnable)
+			t1 := f.next(context.Background())
+			t1.timeAsleep = func() time.Duration { return time.Duration(asleep.Load()) }
+			t1.asleep.Store(0)
+			host := f.host(0)
+			sendRecord(t, host, encode(t, wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2}))
+			readWithin(t, t1)
+			asleep.Store(int64(time.Second))
+			sendRecord(t, host, encode(t, wire.Message{Command: wire.CNXN, Arg0: wire.Version, Arg1: wire.MaxPayload}))
+			errc := make(chan error, 1)
+			go func() {
+				if op == "write" {
+					errc <- t1.Write(wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2})
+					return
+				}
+				_, err := t1.Read()
+				errc <- err
+			}()
+			time.Sleep(20 * time.Millisecond)
+			f.send(evEnable)
+			if err := <-errc; err != errClosed {
+				t.Errorf("%s after the sleep = %v, want %v", op, err, errClosed)
+			}
+			if n, _, err := unix.Recvfrom(host, make([]byte, chunk), unix.MSG_DONTWAIT); n > 0 {
+				t.Errorf("the host got %d bytes of the old connection (%v)", n, err)
+			}
+		})
+	}
+}
+
+func TestReadGoesOnAfterSleepThatKeptTheConnection(t *testing.T) {
+	dev, host := seqpacket(t)
+	defer unix.Close(host)
+	reads := 0
+	tr := newFFSTransport(dev, dev, devNull(t))
+	defer tr.Close()
+	tr.read = func(fd int, p []byte) (int, error) {
+		if reads++; reads == 1 {
+			return -1, unix.EINTR
+		}
+		return unix.Read(fd, p)
+	}
+	sendRecord(t, host, encode(t, wire.Message{Command: wire.OKAY, Arg0: 1, Arg1: 2}))
+	if m := readWithin(t, tr); m.Command != wire.OKAY {
+		t.Fatalf("message %x", m.Command)
 	}
 }
 

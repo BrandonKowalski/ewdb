@@ -23,6 +23,7 @@ const (
 	haltRetries  = 50
 	haltDelay    = 20 * time.Millisecond
 	reapInterval = 20 * time.Millisecond
+	sleepStep    = 100 * time.Millisecond
 )
 
 var (
@@ -94,6 +95,7 @@ type transport struct {
 	rfd, wfd   int
 	devnull    int
 	read       func(fd int, p []byte) (int, error)
+	timeAsleep func() time.Duration
 	writeChunk int
 	readChunk  int
 	gen        uint64
@@ -105,22 +107,48 @@ type transport struct {
 
 	writeSince atomic.Int64
 	spoke      atomic.Bool
+	asleep     atomic.Int64
 
 	mu     sync.Mutex
 	closed bool
 	cause  error
 	tids   map[int]struct{}
 	once   sync.Once
+	ended  chan struct{}
 	done   chan struct{}
 }
 
 func newTransport(rfd, wfd, devnull, readChunk, writeChunk int) *transport {
-	return &transport{
-		rfd: rfd, wfd: wfd, devnull: devnull, read: unix.Read,
+	t := &transport{
+		rfd: rfd, wfd: wfd, devnull: devnull, read: unix.Read, timeAsleep: timeAsleep,
 		readChunk: readChunk, writeChunk: writeChunk,
 		checksum: true,
 		tids:     map[int]struct{}{},
+		ended:    make(chan struct{}),
 		done:     make(chan struct{}),
+	}
+	t.asleep.Store(int64(t.timeAsleep()))
+	return t
+}
+
+func timeAsleep() time.Duration {
+	var awake, total unix.Timespec
+	unix.ClockGettime(unix.CLOCK_MONOTONIC, &awake)
+	unix.ClockGettime(unix.CLOCK_BOOTTIME, &total)
+	return time.Duration(total.Nano() - awake.Nano())
+}
+
+func (t *transport) outlivesSleep(interrupted bool) bool {
+	asleep := int64(t.timeAsleep())
+	if !interrupted && asleep-t.asleep.Load() < int64(sleepStep) {
+		return true
+	}
+	select {
+	case <-t.ended:
+		return false
+	case <-time.After(settleDelay):
+		t.asleep.Store(asleep)
+		return true
 	}
 }
 
@@ -145,7 +173,12 @@ func (t *transport) io(fd int, p []byte, write bool) (int, error) {
 		t.mu.Unlock()
 	}()
 	halts := 0
+	interrupted := false
 	for {
+		if !t.outlivesSleep(interrupted) {
+			return 0, t.closedErr()
+		}
+		interrupted = false
 		var n int
 		var err error
 		start := time.Now()
@@ -158,6 +191,7 @@ func (t *transport) io(fd int, p []byte, write bool) (int, error) {
 			return 0, t.closedErr()
 		}
 		if err == unix.EINTR {
+			interrupted = true
 			continue
 		}
 		if err == unix.EPIPE && !write && !t.inMessage {
@@ -311,6 +345,7 @@ func (t *transport) Close() error {
 		t.mu.Lock()
 		t.closed = true
 		t.mu.Unlock()
+		close(t.ended)
 		unix.Dup3(t.devnull, t.rfd, unix.O_CLOEXEC)
 		if t.wfd != t.rfd {
 			unix.Dup3(t.devnull, t.wfd, unix.O_CLOEXEC)
